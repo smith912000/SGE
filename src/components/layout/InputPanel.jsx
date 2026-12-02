@@ -2,6 +2,7 @@ import { useState, useEffect, useId } from 'react';
 import Card from '../ui/Card.jsx';
 import Field from '../ui/Field.jsx';
 import ComputeButton from '../ui/ComputeButton.jsx';
+import { isBlockedYMD, BLOCKED_DATE_MESSAGE } from '../../config/blockedDates.js';
 
 function parseGmtOffsetMinutes(label) {
   if (!label || label === 'GMT' || label === 'UTC') return 0;
@@ -67,6 +68,7 @@ function BirthFields({ who, b, setB, withName }) {
   const [results, setResults] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [dateBlocked, setDateBlocked] = useState(false);
 
   useEffect(() => {
     if (!b.tzName || b.tzManual) return;
@@ -102,7 +104,10 @@ function BirthFields({ who, b, setB, withName }) {
 
   const onDate = (v) => {
     const m = /^(\d{1,4})-(\d{2})-(\d{2})$/.exec(v);
-    if (m) setB((p) => ({ ...p, year: +m[1], month: +m[2], day: +m[3] }));
+    if (!m) return;
+    if (isBlockedYMD(+m[1], +m[2], +m[3])) { setDateBlocked(true); return; }
+    setDateBlocked(false);
+    setB((p) => ({ ...p, year: +m[1], month: +m[2], day: +m[3] }));
   };
   const onTime = (v) => {
     const m = /^(\d{2}):(\d{2})/.exec(v);
@@ -125,6 +130,7 @@ function BirthFields({ who, b, setB, withName }) {
         <label className="sge-field">
           <span>Date</span>
           <input type="date" value={dateValue(b)} min="1800-01-01" max="2100-12-31" onChange={(e) => onDate(e.target.value)} />
+          {dateBlocked && <small className="sge-field-error" role="status">{BLOCKED_DATE_MESSAGE}</small>}
         </label>
         <label className="sge-field">
           <span>Local time</span>

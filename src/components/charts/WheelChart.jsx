@@ -10,6 +10,13 @@ import { AXIS_INFO } from '../../data/astrology/axes.js';
 import Tooltip from '../ui/Tooltip.jsx';
 import SkyOverlay from '../sky/SkyOverlay.jsx';
 
+// Ptolemaic aspects are the default view; the minor ones appear with a body in focus.
+export const MAJOR_ASPECTS = new Set(["Conjunction","Opposition","Trine","Square","Sextile"]);
+// Bodies the traditional view leaves out: the three modern planets and the computed points.
+// Computed points: their lines join the picture only when one of them is held.
+const POINTS = new Set(["Node","Ketu","Lilith","Chiron"]);
+export const MODERN_BODIES = new Set(["Uranus","Neptune","Pluto","Chiron","Node","Ketu","Lilith"]);
+
 function calcAspects(pos) {
   const ks  = Object.keys(pos);
   const out = [];
@@ -64,13 +71,22 @@ export const exportWheelAsSvg = (id) => {
   document.body.removeChild(link);
 };
 
-export default function WheelChart({ positions, houses, size = 480, id = "w", onTooltip, onReading, mode = "default", theme = "western", sky = true }) {
+export default function WheelChart({ positions: allPositions, houses, size = 480, id = "w", onTooltip, onReading, mode = "default", theme = "western", sky = true, traditional = false, selected: selectedProp, onSelect }) {
   const TH = WHEEL_THEMES[theme] || WHEEL_THEMES.western;
   const svgRef = useRef(null);
-  const [hoveredPlanet, setHoveredPlanet] = useState(null);
+  const [hovered, setHoveredPlanet] = useState(null);
+  const [selInternal, setSelInternal] = useState(null);
+  const selected = selectedProp !== undefined ? selectedProp : selInternal;
+  const setSelected = onSelect || setSelInternal;
+  // A held (clicked) body wins over a passing hover.
+  const hoveredPlanet = selected || hovered;
 
-  const showTip = (e, info) => {
+  // A click pins its popup, so it stays when the pointer moves away; the background, Escape or another click releases it.
+  const pinRef = useRef(false);
+  const showTip = (e, info, pin = false) => {
     if (!onTooltip) return;
+    if (pinRef.current && !pin) return;
+    if (pin) pinRef.current = true;
     // Focus and taps carry no pointer position: anchor on the element instead.
     let x = e.clientX, y = e.clientY;
     if (!x && !y && e.currentTarget?.getBoundingClientRect) {
@@ -79,15 +95,19 @@ export default function WheelChart({ positions, houses, size = 480, id = "w", on
     }
     onTooltip({ info, x, y, visible:true });
   };
-  const hideTip = () => { if (onTooltip) onTooltip({ visible:false }); };
+  const hideTip = () => { if (pinRef.current) return; if (onTooltip) onTooltip({ visible:false }); };
+  const releaseTip = () => { pinRef.current = false; if (onTooltip) onTooltip({ visible:false }); };
   // Hover, keyboard focus and tap all open the same reading.
   const tipProps = (info, label) => ({
     tabIndex: 0, role: "button", "aria-label": label,
     onMouseMove: e => showTip(e, info), onMouseLeave: hideTip,
     onFocus: e => showTip(e, info), onBlur: hideTip,
-    onClick: e => showTip(e, info),
+    onClick: e => showTip(e, info, true),
   });
 
+  const positions = traditional
+    ? Object.fromEntries(Object.entries(allPositions).filter(([k]) => !MODERN_BODIES.has(k)))
+    : allPositions;
   const S  = size;
   const cx = S / 2, cy = S / 2;
   const R  = S * 0.46;
@@ -130,11 +150,22 @@ export default function WheelChart({ positions, houses, size = 480, id = "w", on
   /* ── Aspects ── */
   const aspects = calcAspects(positions);
   const isAspectsMode = mode === "aspects";
-  const baseAspects = isAspectsMode ? aspects.slice(0, 30) : aspects.slice(0, 12);
-  // A body in focus shows every aspect it makes, not only the strongest dozen.
-  const visibleAspects = hoveredPlanet
-    ? [...baseAspects, ...aspects.filter(x => !baseAspects.includes(x) && (x.p1 === hoveredPlanet || x.p2 === hoveredPlanet))]
-    : baseAspects;
+  // Default: the five Ptolemaic aspects, drawn by orb. Minor aspects join only
+  // with a body in focus (or when the reader asks for them).
+  // Default drops the loosest majors (outer third of the orb) so the wheel stays readable.
+  const baseAspects = aspects.filter(x => isAspectsMode || (MAJOR_ASPECTS.has(x.name) && x.strength >= 0.34 && !POINTS.has(x.p1) && !POINTS.has(x.p2)));
+  const touches = x => hoveredPlanet && (x.p1 === hoveredPlanet || x.p2 === hoveredPlanet);
+  const visibleAspects = (hoveredPlanet
+    ? [...baseAspects, ...aspects.filter(x => !baseAspects.includes(x) && touches(x))]
+    : baseAspects
+  ).sort((a, b) => (touches(a) ? 1 : 0) - (touches(b) ? 1 : 0)); // active lines draw last, on top
+
+  const connected = new Set(hoveredPlanet
+    ? aspects.filter(touches).flatMap(x => [x.p1, x.p2]) : []);
+  // Draw order for bodies: faded first, linked ones forward, the chosen body on top.
+  // Order follows the held body only: re-ordering on hover would move the node under the pointer and swallow the click.
+  const heldLinks = new Set(selected ? aspects.filter(x => x.p1 === selected || x.p2 === selected).flatMap(x => [x.p1, x.p2]) : []);
+  const rankOf = pl => !selected ? 1 : pl === selected ? 3 : heldLinks.has(pl) ? 2 : 0;
 
   /* ── Planet placement: circumferential collision avoidance on tiered rings ── */
   const PLANET_WEIGHT = { Sun:10, Moon:9, Mercury:5, Venus:6, Mars:7, Jupiter:8, Saturn:7, Uranus:4, Neptune:3, Pluto:3, Chiron:2, Node:2, Lilith:2 };
@@ -197,13 +228,18 @@ export default function WheelChart({ positions, houses, size = 480, id = "w", on
     const lon = positions[hoveredPlanet];
     const house = houseOf(lon);
     const asps = aspects.filter(a => a.p1 === hoveredPlanet || a.p2 === hoveredPlanet)
-      .map(a => ({ name: a.name, other: a.p1 === hoveredPlanet ? a.p2 : a.p1, orb: a.orb, col: a.col, sym: a.sym }));
-    return { planet: hoveredPlanet, lon, sign: zodSign(lon), deg: zodDeg(lon), house, aspects: asps };
+      .map(a => {
+        const other = a.p1 === hoveredPlanet ? a.p2 : a.p1;
+        const olon = positions[other];
+        return { name: a.name, other, orb: a.orb, col: a.col, sym: a.sym, angle: a.angle, strength: a.strength,
+          major: MAJOR_ASPECTS.has(a.name), lon: olon, sign: zodSign(olon), deg: zodDeg(olon), house: houseOf(olon) };
+      });
+    return { planet: hoveredPlanet, lon, sign: zodSign(lon), deg: zodDeg(lon), house, aspects: asps, pinned: !!selected };
   })() : null;
 
   useEffect(() => { if (onReading) onReading(focus); },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hoveredPlanet, positions]);
+    [hoveredPlanet, selected, allPositions, traditional]);
 
   const houseSector = focus?.house ? (() => {
     const n = focus.house;
@@ -266,7 +302,7 @@ export default function WheelChart({ positions, houses, size = 480, id = "w", on
       </defs>
 
       {/* ── BACKGROUND ── */}
-      <circle cx={cx} cy={cy} r={rBezel+2} fill={`url(#bg${id})`}/>
+      <circle cx={cx} cy={cy} r={rBezel+2} fill={`url(#bg${id})`} onClick={() => { setSelected(null); releaseTip(); }}/>
       {/* ── STRUCTURAL RINGS ── */}
       <circle className="wh-ring" cx={cx} cy={cy} r={rBezel} fill="none"
         stroke={TH.ring} strokeWidth="1.5" opacity="0.2"/>
@@ -365,6 +401,7 @@ export default function WheelChart({ positions, houses, size = 480, id = "w", on
         return (
           <g key={lbl} className="sw" data-axis={lbl} style={{cursor:"pointer"}}
             onMouseMove={e=>showTip(e,{title:ai.title,emoji:ai.emoji,plain:ai.plain})}
+            onClick={e=>showTip(e,{title:ai.title,emoji:ai.emoji,plain:ai.plain},true)}
             onMouseLeave={hideTip}>
             <circle cx={dotX} cy={dotY} r={R*0.014} fill={col} opacity="0.7"/>
             <circle cx={dotX} cy={dotY} r={R*0.006} fill="#fff" opacity="0.9"/>
@@ -386,12 +423,13 @@ export default function WheelChart({ positions, houses, size = 480, id = "w", on
         const [x2,y2] = pt(p2Data.r, p2Data.a);
         const isActive = hoveredPlanet && (asp.p1 === hoveredPlanet || asp.p2 === hoveredPlanet);
         const isFaded = hoveredPlanet && !isActive;
-        const baseW = isAspectsMode ? (0.8 + asp.strength * 1.6) : (0.4 + asp.strength * 0.8);
-        const baseO = isAspectsMode ? (0.18 + asp.strength * 0.34) : (0.06 + asp.strength * 0.1);
+        // Weight follows the orb: an exact aspect is bold, one at the edge of its orb is a hairline.
+        const baseW = 0.4 + asp.strength * 1.8;
+        const baseO = 0.16 + asp.strength * 0.4;
         const activeW = isAspectsMode ? (2.4 + asp.strength * 2.8) : (1.4 + asp.strength * 2.4);
         const activeO = isAspectsMode ? (0.65 + asp.strength * 0.3) : (0.5 + asp.strength * 0.42);
-        const w = isActive ? activeW : (isFaded ? baseW * 0.4 : baseW);
-        const o = isActive ? activeO : (isFaded ? baseO * 0.3 : baseO);
+        const w = isActive ? activeW : (isFaded ? baseW * 0.35 : baseW);
+        const o = isActive ? activeO : (isFaded ? baseO * 0.12 : baseO);
         const tipInfo = {
           title:`${asp.sym} ${asp.p1} ${asp.name} ${asp.p2}`,
           emoji: asp.sym,
@@ -404,7 +442,7 @@ export default function WheelChart({ positions, houses, size = 480, id = "w", on
               stroke={asp.col} strokeWidth={w} opacity={o} strokeLinecap="round"
               style={{cursor:"pointer", transition:"opacity 0.3s ease, stroke-width 0.3s ease"}}
               {...tipProps(tipInfo, `${asp.p1} ${asp.name} ${asp.p2}, orb ${asp.orb}°`)}/>
-            {(isActive || (isAspectsMode && asp.strength > 0.72)) && (()=>{
+            {isActive && (()=>{
               const mx = (x1+x2)/2, my = (y1+y2)/2;
               return <text x={mx} y={my} textAnchor="middle" dominantBaseline="middle"
                 fill={asp.col} fontSize={R*0.04} fontFamily="serif" opacity="0.8"
@@ -422,7 +460,7 @@ export default function WheelChart({ positions, houses, size = 480, id = "w", on
       {sky && <SkyOverlay cx={cx} cy={cy} R={R} lon2a={lon2a} frame={theme === "vedic" ? "sid" : "trop"} trailsOnly={theme === "transit"} />}
 
       {/* ── PLANETS (bubbles — hover to reveal aspect geometry) ── */}
-      {planetPts.map(({ planet, lon, a, r, weight }) => {
+      {[...planetPts].sort((p, q) => rankOf(p.planet) - rankOf(q.planet)).map(({ planet, lon, a, r, weight }) => {
         const [px,py] = pt(r, a);
         const bubbleR = R * (weight > 7 ? 0.048 : 0.040);
         const symSize = R * (weight > 7 ? 0.058 : 0.050);
@@ -438,19 +476,22 @@ export default function WheelChart({ positions, houses, size = 480, id = "w", on
         const [edgeX, edgeY] = pt(rSignInner, a);
         const col = P_COL[planet];
         const isHovered = hoveredPlanet === planet;
-        const isConnected = hoveredPlanet && aspects.some(asp =>
-          (asp.p1===hoveredPlanet||asp.p2===hoveredPlanet) && (asp.p1===planet||asp.p2===planet));
+        const isConnected = connected.has(planet);
         const dimmed = hoveredPlanet && !isHovered && !isConnected;
         return (
           <g key={planet} className="pg" data-lon={norm(lon)}
             tabIndex={0} role="button" aria-label={`${planet}, ${zodDeg(lon)}° ${sign}`}
             style={{ transformOrigin:`${cx}px ${cy}px`, cursor:"pointer", outline:"none",
-              transition:"opacity 0.3s ease" , opacity: dimmed ? 0.3 : 1 }}
+              transition:"opacity 0.3s ease" , opacity: dimmed ? 0.22 : 1 }}
             onMouseEnter={() => setHoveredPlanet(planet)}
             onMouseLeave={() => { setHoveredPlanet(null); hideTip(); }}
             onFocus={() => setHoveredPlanet(planet)}
             onBlur={() => setHoveredPlanet(null)}
-            onClick={() => setHoveredPlanet(planet)}
+            onClick={e => { e.stopPropagation(); if (selected === planet) { setSelected(null); releaseTip(); } else { setSelected(planet); if (tipInfo) showTip(e, tipInfo, true); } }}
+            onKeyDown={e => {
+              if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelected(selected === planet ? null : planet); }
+              else if (e.key === "Escape") { setSelected(null); releaseTip(); }
+            }}
             onMouseMove={e=>tipInfo&&showTip(e,tipInfo)}>
             <line x1={edgeX} y1={edgeY} x2={px} y2={py}
               stroke={col} strokeWidth="0.7" opacity="0.25" strokeDasharray="2 3"/>

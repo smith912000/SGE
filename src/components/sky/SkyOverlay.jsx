@@ -25,7 +25,7 @@ export default function SkyOverlay({ cx, cy, R, lon2a, frame = 'trop', trailsOnl
   const step = trailStepDays(s);
   const samples = useMemo(() => (active ? skySamples(s.jd, step, s.trail === 'off' ? 0 : N) : null), [active, s.jd, step, s.trail]);
   if (!samples) return null;
-  const r = R * 0.925;
+  const r = R * 0.975; // the gap between the sign band and the bezel, so no ghost covers a sign glyph
   const at = (lon, ay) => {
     const a = lon2a(frame === 'sid' ? lon - ay : lon);
     return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
@@ -47,8 +47,8 @@ export default function SkyOverlay({ cx, cy, R, lon2a, frame = 'trop', trailsOnl
         const [x, y] = at(samples[0].pos[b], samples[0].ay);
         return (
           <g key={b}>
-            <circle cx={x} cy={y} r={R * 0.026} fill="#0B1613" fillOpacity="0.7" stroke={P_COL[b]} strokeWidth="0.8" strokeDasharray="2 2" opacity="0.9" />
-            <text x={x} y={y + 0.5} textAnchor="middle" dominantBaseline="central" fill={P_COL[b]} fontSize={R * 0.034} fontFamily="serif" opacity="0.95">{P_SYM[b]}</text>
+            <circle cx={x} cy={y} r={R * 0.02} fill="#0B1613" fillOpacity="0.7" stroke={P_COL[b]} strokeWidth="0.8" strokeDasharray="2 2" opacity="0.9" />
+            <text x={x} y={y + 0.5} textAnchor="middle" dominantBaseline="central" fill={P_COL[b]} fontSize={R * 0.026} fontFamily="serif" opacity="0.95">{P_SYM[b]}</text>
           </g>
         );
       })}

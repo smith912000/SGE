@@ -3,11 +3,14 @@ import WheelChart, { exportWheelAsSvg } from './WheelChart.jsx';
 import { M3 } from '../../theme/m3.js';
 import Tooltip from '../ui/Tooltip.jsx';
 import { SkyCaption } from '../sky/SkyOverlay.jsx';
+import AspectPanel from './AspectPanel.jsx';
 
 export default function WheelWithTooltip(props) {
   const [tip, setTip] = useState({ visible:false, info:null, x:0, y:0 });
   const [aspMode, setAspMode] = useState(props.mode || "default");
   const [reading, setReading] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [traditional, setTraditional] = useState(false);
   const wrapRef = useRef(null);
   const wheelSize = props?.size ?? 480;
   
@@ -28,14 +31,19 @@ export default function WheelWithTooltip(props) {
           <Tooltip {...tip} pinLeft/>
         </div>
         <div className="sge-wheelcol">
-          <WheelChart {...props} mode={aspMode} id={wheelId} onTooltip={handleTip} onReading={setReading} theme={theme}/>
-          <WheelReading reading={reading} />
+          <WheelChart {...props} mode={aspMode} id={wheelId} onTooltip={handleTip} onReading={setReading} theme={theme}
+            selected={selected} onSelect={setSelected} traditional={traditional}/>
+          {reading ? <AspectPanel reading={reading} onClose={() => setSelected(null)} /> : <WheelReading reading={reading} />}
           {props.sky !== false && <SkyCaption trailsOnly={theme === "transit"} />}
           
           <div style={{ display:"flex", gap:8, marginTop:12, alignItems:"center", flexWrap:"wrap", justifyContent:"center" }}>
             <button type="button" className="sge-chip" aria-pressed={aspMode === "aspects"}
               onClick={() => setAspMode(aspMode === "default" ? "aspects" : "default")}>
-              {aspMode === "default" ? "Show all aspects" : "Show main aspects"}
+              {aspMode === "default" ? "Show minor aspects" : "Major aspects only"}
+            </button>
+            <button type="button" className="sge-chip" aria-pressed={traditional}
+              onClick={() => { setTraditional(t => !t); setSelected(null); }}>
+              {traditional ? "Add modern bodies" : "Traditional view"}
             </button>
             <button type="button" className="sge-chip" onClick={() => exportWheelAsSvg(wheelId)}>
               Save as SVG
@@ -43,7 +51,7 @@ export default function WheelWithTooltip(props) {
           </div>
 
           <p style={{ textAlign:"center", margin:"10px 0 0", fontSize:"0.8125rem", color:M3.onSurfaceVariant }}>
-            Hover, tap or tab to a body to light its sign, house and aspects.
+            Click a body to hold it: what it joins comes forward and the rest dims. Click again, or the background, to release.
           </p>
         </div>
       </div>

@@ -3,6 +3,7 @@ import { useSky, scrollSkyTo, jumpSkyTo, resetSky, setSkyOption, trailStepDays, 
 import { STEP_UNITS, unitDays, agesBetween, ageAt, ageYearsLabel, formatJd, isoJd, parseDate, deepTimeNote, yearsFromNow, nowJd, PRECESSION_YEARS } from '../../engines/skyTime.js';
 import { SIGN_SYM, SIGN_COL } from '../../data/astrology/signs.js';
 import { stepLabel } from '../sky/SkyOverlay.jsx';
+import { BLOCKED_DATE_MESSAGE } from '../../config/blockedDates.js';
 
 const TRAIL_CHOICES = [{ id: 'auto', label: 'Follow my scrolling' }, { id: 'off', label: 'Off' }, ...STEP_UNITS.filter(u => u.id !== 'age').map(u => ({ id: u.id, label: `${u.label} apart` }))];
 const FINE_SPANS = [{ id: 'month', label: '1 month' }, { id: 'year', label: '1 year' }, { id: 'decade', label: '10 years' }, { id: 'century', label: '100 years' }, { id: 'millennium', label: '1,000 years' }];
@@ -60,6 +61,7 @@ export default function TimeScroller() {
 
   const commitDate = () => {
     const jd = parseDate(typed);
+    if (typed) setSkyOption({ blockedNotice: false });
     if (jd != null) jumpSkyTo(jd);
     setTyped(null);
   };
@@ -77,6 +79,7 @@ export default function TimeScroller() {
           <input type="text" inputMode="text" value={typed ?? isoJd(s.jd)} spellCheck="false" aria-label="Date of the sky"
             onChange={e => setTyped(e.target.value)} onBlur={() => typed != null && commitDate()}
             onKeyDown={e => { if (e.key === 'Enter') commitDate(); if (e.key === 'Escape') setTyped(null); }} />
+          {s.blockedNotice && <small role="status" className="sge-field-error">{BLOCKED_DATE_MESSAGE}</small>}
         </label>
         <span className="sge-time-read" aria-live="polite">
           {formatJd(s.jd)} <span className="sge-time-dim">({rel})</span>
