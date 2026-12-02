@@ -2,7 +2,8 @@
 // the scroller, so a view keeps its own moment (the chart's, or now) until then.
 import { useSyncExternalStore } from 'react';
 import { nowJd, unitDays } from '../engines/skyTime.js';
-import { PRECESSION_YEARS, AGE_YEARS } from '../engines/skyTime.js';
+import { PRECESSION_YEARS, AGE_YEARS, isoJd } from '../engines/skyTime.js';
+import { isBlockedIso } from '../config/blockedDates.js';
 
 const START = nowJd();
 export const RANGE = {
@@ -14,6 +15,9 @@ let state = { jd: START, touched: false, autoStep: 30, trail: 'auto', show: true
 const listeners = new Set();
 const set = patch => { state = { ...state, ...patch }; listeners.forEach(l => l()); };
 const clamp = jd => Math.min(RANGE.max, Math.max(RANGE.min, jd));
+// A blocked date is never landed on: scrolling steps past it, a typed or jumped date is refused with a notice.
+const blocked = jd => isBlockedIso(isoJd(jd));
+const pastBlocked = jd => { let j = jd; const dir = jd >= state.jd ? 1 : -1; while (blocked(j)) j += dir; return j; };
 
 export const getSky = () => state;
 export const subscribeSky = l => { listeners.add(l); return () => listeners.delete(l); };
@@ -21,12 +25,15 @@ export const useSky = () => useSyncExternalStore(subscribeSky, getSky, getSky);
 
 // Move by scrolling: the size of the move sets the ghost stream's spacing (smoothed).
 export function scrollSkyTo(jd, stepDays) {
-  const next = clamp(jd);
+  const next = clamp(pastBlocked(jd));
   const d = Math.abs(stepDays ?? next - state.jd);
   set({ jd: next, touched: true, autoStep: d > 0 ? 0.5 * state.autoStep + 0.5 * d : state.autoStep });
 }
 // Move without changing the spacing: a typed date, the Now button.
-export const jumpSkyTo = jd => set({ jd: clamp(jd), touched: true });
+export const jumpSkyTo = jd => {
+  if (blocked(jd)) { set({ blockedNotice: true }); return; }
+  set({ jd: clamp(jd), touched: true, blockedNotice: false });
+};
 export const resetSky = () => set({ jd: nowJd(), touched: false });
 export const setSkyOption = patch => set(patch);
 

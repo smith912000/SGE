@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useDeferredValue, lazy, Suspense } from "react";
+import { isBlockedYMD } from "./config/blockedDates.js";
 
 // Hooks
 
@@ -133,6 +134,7 @@ export default function App() {
   }, [baseRes]);
 
   const compute = useCallback(async () => {
+    if (isBlockedYMD(A.year, A.month, A.day) || (syn && isBlockedYMD(B.year, B.month, B.day))) return;
     setLoading(true);
     try {
       const hourA24 = to24Hour(A.hour, A.meridiem);

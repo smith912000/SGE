@@ -432,3 +432,19 @@ button { font-family: inherit; }
 .sge-time-warn { margin-top: 8px; font-size: .75rem; line-height: 1.5; color: #E2B48A; }
 .sge-skycap { text-align: center; margin: 10px 0 0; font-size: .8125rem; line-height: 1.5; color: var(--wild-text); opacity: .8; }
 @media (max-width: 719px) { .sge-time-fine { flex-wrap: wrap; } }
+
+/* --- wheel: held body and how it joins the rest --- */
+.sge-aspanel { margin: 12px auto 0; width: 100%; max-width: 560px; padding: 12px 14px; font-size: .8125rem; line-height: 1.5;
+  color: var(--wild-text); border: 1px solid rgba(235,163,127,.25); border-radius: 12px; background: rgba(11,22,19,.6); text-align: left; }
+.sge-aspanel-head { display: flex; gap: 10px; align-items: flex-start; }
+.sge-aspanel-head > div { flex: 1; min-width: 0; }
+.sge-aspanel-glyph { font-size: 1.6rem; line-height: 1; }
+.sge-aspanel-sub, .sge-aspanel-where, .sge-aspanel-src { color: var(--wild-dim); font-size: .75rem; }
+.sge-aspanel-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.sge-aspanel-list li { padding-top: 8px; border-top: 1px solid rgba(255,255,255,.07); }
+.sge-aspanel-list li.is-minor { opacity: .8; }
+.sge-aspanel-row { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.sge-aspanel-sym { font-size: 1.1rem; }
+.sge-aspanel-orb { margin-left: auto; color: var(--wild-dim); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.sge-aspanel-tag { color: var(--wild-faint); font-size: .7rem; }
+.sge-aspanel-src { margin: 10px 0 0; }
